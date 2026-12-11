@@ -13,10 +13,10 @@ graded state never moves even if the repo keeps changing.
 
 ## Assignments
 
-| #  | Assignment                       | Status                           |
-|----|----------------------------------|----------------------------------|
-| 02 | [Music Player](02-music-player/) | In progress                      |
-| 03 | [HTML Tag Validators](03-html-tag-validators/) | In progress |
+| #  | Assignment                                     | Status |
+|----|------------------------------------------------|--------|
+| 02 | [Music Player](02-music-player/)               | Done   |
+| 03 | [HTML Tag Validators](03-html-tag-validators/) | Done   |
 
 ## Submitting
 

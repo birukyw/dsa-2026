@@ -17,3 +17,6 @@ venv/
 
 # Report source
 *.docx
+
+# Assignment PDFs
+*.pdf

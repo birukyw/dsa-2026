@@ -8,8 +8,11 @@ class Stack:
         return self.items.pop()
     def peek(self):
         return self.items[-1]
+    def size(self):
+        return len(self.items)
     def is_empty(self):
-        return len(self.items) == 0
+        return self.size() == 0
+
 
 def read_file(path):
     try:
@@ -92,10 +95,37 @@ def tokenize(source):
 
 VOID_TAGS = ["br", "hr", "img", "meta", "link", "input"]
 
-def check_nesting(tokens):
+def check_documents(tokens):
     stack = Stack()
+    doctype_seen = False
+    html_seen = False
+    head_seen = False
+    body_seen = False
     for kind, value, line, self_closing in tokens:
-        if kind == "open":
+        depth = stack.size()
+        if kind == "doctype":
+            if doctype_seen or html_seen:
+                return f"Line {line}: <!DOCTYPE html> must appear once, before <html>"
+            doctype_seen = True
+        elif kind == "open":
+            if value == "html":
+                if not doctype_seen:
+                    return f"Line {line}: missing <!DOCTYPE html> before <html>"
+                if html_seen or depth != 0:
+                    return f"Line {line}: only one <html> root is allowed"
+                html_seen = True
+            elif value == "head":
+                if depth != 1 or head_seen or body_seen:
+                    return f"Line {line}: <head> must be the first child of <html>"
+                head_seen = True
+            elif value == "body":
+                if depth != 1 or not head_seen or body_seen:
+                    return f"Line {line}: <body> must come right after <head>"
+                body_seen = True
+            elif depth == 0:
+                return f"Line {line}: <{value}> must be inside <html>"
+            elif depth == 1:
+                return f"Line {line}: only <head> and <body> are allowed directly inside <html>"            
             if value in VOID_TAGS:
                 continue
             if self_closing:
@@ -110,80 +140,24 @@ def check_nesting(tokens):
             if top_name != value:
                 return f"Line {line}: Expected </{top_name}>, found </{value}>"
             stack.pop()
+        elif kind == "text":
+            if value.strip() == "":
+                continue
+            if depth < 2 or (depth == 2 and stack.peek()[0] == "head"):
+                leading = value[:len(value) - len(value.lstrip())]
+                return f"Line {line + leading.count(chr(10))}: text is not allowed here"
     if not stack.is_empty():
         name, line = stack.pop()
         return f"Line {line}: <{name}> is never closed"
-    return None
-
-def check_structure(tokens):
-    depth = 0
-    seen_doctype = False
-    seen_html = False
-    seen_head = False
-    seen_body = False
-    section = None
-
-    for kind, value, line, self_closing in tokens:
-        if kind == "comment":
-            continue
-
-        if kind == "text":
-            if value.strip() == "":
-                continue
-            if depth < 2 or (depth == 2 and section == "head"):
-                leading = value[:len(value) - len(value.lstrip())]
-                return f"Line {line + leading.count(chr(10))}: text is not allowed here"
-            continue
-
-        if kind == "doctype":
-            if seen_doctype or seen_html:
-                return f"Line {line}: <!DOCTYPE html> must appear once, before <html>"
-            seen_doctype = True
-            continue
-
-        if kind == "open":
-            if value == "html":
-                if not seen_doctype:
-                    return f"Line {line}: missing <!DOCTYPE html> before <html>"
-                if depth != 0 or seen_html:
-                    return f"Line {line}: only one <html> root is allowed"
-                seen_html = True
-            elif value == "head":
-                if depth != 1 or seen_head or seen_body:
-                    return f"Line {line}: <head> must be the first child of <html>"
-                seen_head = True
-                section = "head"
-            elif value == "body":
-                if depth != 1 or not seen_head or seen_body:
-                    return f"Line {line}: <body> must come right after <head>"
-                seen_body = True
-                section = "body"
-            elif depth == 0:
-                return f"Line {line}: <{value}> must be inside <html>"
-            elif depth == 1:
-                return f"Line {line}: only <head> and <body> are allowed directly inside <html>"
-            if value not in VOID_TAGS:
-                depth = depth + 1
-
-        elif kind == "close":
-            depth = depth - 1
-            if depth == 1:
-                section = None
-
-    if not seen_doctype:
+    if not doctype_seen:
         return "Line 1: missing <!DOCTYPE html>"
-    if not seen_html:
+    if not html_seen:
         return "Line 1: missing <html>"
-    if not seen_head:
+    if not head_seen:
         return "missing <head> inside <html>"
-    if not seen_body:
+    if not body_seen:
         return "missing <body> inside <html>"
     return None
-
-def error_line(message):
-    if message.startswith("Line "):
-        return int(message.split(":")[0][5:])
-    return 999999
 
 if len(sys.argv) != 2:
     print("Usage: python3 validator.py <file.html>")
@@ -198,20 +172,11 @@ if error is not None:
     print(error)
     sys.exit(1)
 
-nesting_error = check_nesting(tokens)
-structure_error = check_structure(tokens)
+error = check_documents(tokens)
+if error is not None:
+    print(error)
+    sys.exit(1)
 
-if nesting_error is not None and structure_error is not None:
-    if error_line(structure_error) < error_line(nesting_error):
-        print(structure_error)
-    else:
-        print(nesting_error)
-    sys.exit(1)
-if nesting_error is not None:
-    print(nesting_error)
-    sys.exit(1)
-if structure_error is not None:
-    print(structure_error)
-    sys.exit(1)
+
 
 print("Valid HTML under the assignment rules")
